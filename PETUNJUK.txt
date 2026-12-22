@@ -1,0 +1,26 @@
+GVK FLEET MANAGEMENT - PAKET AWAL
+
+ISI PAKET
+- index.html: aplikasi login, daftar akun, formulir P2H, dashboard admin.
+- firestore.rules: aturan akses Firestore.
+- firebase.json: konfigurasi Firebase Hosting.
+
+PENTING SEBELUM DIPAKAI
+1. Pastikan Firebase Authentication > Sign-in method > Email/Password aktif.
+2. Pastikan Cloud Firestore sudah dibuat.
+3. Di Firestore > Rules, tempel isi file firestore.rules lalu klik Publish.
+4. Buat akun admin melalui aplikasi menggunakan email ipal28401@gmail.com.
+   Gunakan password kuat dan jangan bagikan password admin kepada karyawan.
+5. Karyawan membuat akun masing-masing melalui aplikasi.
+6. Untuk publikasi, deploy folder ini ke Firebase Hosting menggunakan Firebase CLI:
+   npm install -g firebase-tools
+   firebase login
+   firebase use gvk-fleet-management
+   firebase deploy --only hosting,firestore:rules
+
+CATATAN
+- Ini adalah versi awal untuk pengujian, bukan sistem produksi yang sudah diaudit.
+- Checklist P2H di dalam aplikasi masih contoh dan harus disesuaikan dengan SOP/jenis unit GVK.
+- Fitur foto, ekspor PDF/Excel, persetujuan admin, dan pengelolaan akun karyawan belum dimasukkan.
+- Admin dikenali melalui email ipal28401@gmail.com. Aturan Firestore juga memeriksa email terverifikasi pada token login.
+- Jangan pernah menaruh password akun di file aplikasi.

@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#173b32">
+  <title>GVK Fleet Management</title>
+  <style>
+    :root{font-family:Arial,sans-serif;color:#17231f;background:#f3f6f4}
+    *{box-sizing:border-box}body{margin:0}header{background:#173b32;color:white;padding:20px 16px}
+    header h1{font-size:20px;margin:0 0 5px}header p{margin:0;color:#d5e8dd;font-size:13px}
+    main{max-width:760px;margin:20px auto;padding:0 14px 40px}.card{background:white;border:1px solid #dce5df;border-radius:14px;padding:18px;margin:14px 0}
+    h2{font-size:18px;margin:0 0 14px}label{display:block;font-size:13px;font-weight:700;margin:12px 0 6px}
+    input,select,textarea,button{font:inherit;width:100%;padding:12px;border:1px solid #cbd7cf;border-radius:9px;background:white}
+    textarea{min-height:75px}button{background:#176b4b;color:white;border:0;font-weight:700;cursor:pointer;margin-top:12px}
+    button.secondary{background:#e8f1eb;color:#174b37}button.danger{background:#8b2f2f}
+    .row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:130px}
+    .muted{color:#63736a;font-size:13px}.hidden{display:none!important}.item{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #edf1ee}
+    .item input{width:20px;height:20px}.item label{margin:0;font-weight:400;flex:1}
+    .report{border:1px solid #dce5df;border-radius:10px;padding:12px;margin:10px 0}.report p{margin:5px 0;font-size:14px}
+    .status{font-size:12px;color:#176b4b;font-weight:bold}.notice{padding:10px;border-radius:8px;background:#fff5d9;color:#684d00;font-size:13px}
+    #message{white-space:pre-wrap;font-size:13px;margin-top:10px}
+  </style>
+</head>
+<body>
+<header><h1>GVK FLEET MANAGEMENT</h1><p>Vehicle Inspection & P2H Reporting System</p></header>
+<main>
+  <section id="authCard" class="card">
+    <h2>Masuk / Daftar Akun</h2>
+    <p class="muted">Gunakan email dan password. Admin kantor masuk menggunakan akun yang ditetapkan.</p>
+    <label for="email">Email</label><input id="email" type="email" autocomplete="username" placeholder="nama@email.com">
+    <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Minimal 6 karakter">
+    <div class="row">
+      <button id="loginBtn">Masuk</button><button id="registerBtn" class="secondary">Daftar karyawan</button>
+    </div>
+    <div id="message" role="status"></div>
+  </section>
+
+  <section id="appArea" class="hidden">
+    <section class="card">
+      <div class="row" style="align-items:center"><div><h2 id="welcome">Aplikasi P2H</h2><div id="roleText" class="muted"></div></div><button id="logoutBtn" class="secondary" style="max-width:120px;margin-top:0">Keluar</button></div>
+    </section>
+
+    <section id="employeeArea" class="card hidden">
+      <h2>Formulir Pemeriksaan P2H</h2>
+      <label for="employeeName">Nama karyawan / operator</label><input id="employeeName" placeholder="Nama lengkap">
+      <div class="row">
+        <div><label for="vehicle">Nomor unit / kendaraan</label><input id="vehicle" placeholder="Contoh: DT-001"></div>
+        <div><label for="date">Tanggal pemeriksaan</label><input id="date" type="date"></div>
+      </div>
+      <label for="hourMeter">HM / Odometer</label><input id="hourMeter" placeholder="Angka HM atau kilometer">
+      <h2 style="margin-top:20px">Checklist pemeriksaan</h2>
+      <div id="checklist"></div>
+      <label for="notes">Catatan / temuan kerusakan</label><textarea id="notes" placeholder="Tuliskan temuan jika ada"></textarea>
+      <button id="submitReport">Kirim laporan P2H</button>
+      <p class="muted">Pastikan data benar sebelum mengirim. Laporan tersimpan di Firestore.</p>
+    </section>
+
+    <section id="adminArea" class="card hidden">
+      <h2>Dashboard Admin Kantor</h2>
+      <p class="muted">Daftar laporan P2H dari seluruh karyawan.</p>
+      <button id="refreshBtn" class="secondary">Muat ulang laporan</button>
+      <div id="reports"></div>
+    </section>
+
+    <section id="myReportsArea" class="card hidden">
+      <h2>Laporan saya</h2><div id="myReports"></div>
+    </section>
+  </section>
+</main>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+  import {
+    getAuth, onAuthStateChanged, createUserWithEmailAndPassword,
+    signInWithEmailAndPassword, signOut
+  } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+  import {
+    getFirestore, collection, addDoc, getDocs, query, where, orderBy, serverTimestamp
+  } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyCG2ML5OcDWvdakom7f5LkIp9GNIpVmtG0",
+    authDomain: "gvk-fleet-management.firebaseapp.com",
+    projectId: "gvk-fleet-management",
+    storageBucket: "gvk-fleet-management.firebasestorage.app",
+    messagingSenderId: "953587097684",
+    appId: "1:953587097684:web:9e41cae60305cdad9c4dc1",
+    measurementId: "G-XHQ727MN4J"
+  };
+
+  const ADMIN_EMAIL = "ipal28401@gmail.com";
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+  const $ = id => document.getElementById(id);
+  const checks = [
+    "Rem, kopling, dan kemudi","Ban dan velg","Lampu utama, sein, dan rem",
+    "Klakson dan alarm mundur","Kaca spion dan wiper","Sabuk keselamatan",
+    "Kebocoran oli, bahan bakar, dan air","Level oli dan cairan pendingin",
+    "APAR dan perlengkapan keselamatan","Kebersihan kabin dan kondisi umum"
+  ];
+
+  $("checklist").innerHTML = checks.map((name,i) =>
+    `<div class="item"><input type="checkbox" id="check${i}"><label for="check${i}">${name}</label></div>`
+  ).join("");
+  $("date").value = new Date().toISOString().slice(0,10);
+
+  function message(text, isError=false) {
+    $("message").textContent = text;
+    $("message").style.color = isError ? "#a12626" : "#176b4b";
+  }
+
+  $("loginBtn").addEventListener("click", async () => {
+    try {
+      await signInWithEmailAndPassword(auth, $("email").value.trim(), $("password").value);
+      message("");
+    } catch(e) { message("Gagal masuk: " + e.message, true); }
+  });
+  $("registerBtn").addEventListener("click", async () => {
+    try {
+      await createUserWithEmailAndPassword(auth, $("email").value.trim(), $("password").value);
+      message("Akun berhasil dibuat. Silakan lengkapi profil saat mengirim laporan.");
+    } catch(e) { message("Gagal daftar: " + e.message, true); }
+  });
+  $("logoutBtn").addEventListener("click", () => signOut(auth));
+  $("submitReport").addEventListener("click", async () => {
+    const user = auth.currentUser;
+    if (!user) return;
+    const employeeName = $("employeeName").value.trim();
+    const vehicle = $("vehicle").value.trim();
+    const date = $("date").value;
+    if (!employeeName || !vehicle || !date) {
+      alert("Lengkapi nama karyawan, nomor unit, dan tanggal.");
+      return;
+    }
+    const checklist = checks.map((label,i) => ({label, checked:$("check"+i).checked}));
+    const unchecked = checklist.filter(x => !x.checked).map(x => x.label);
+    try {
+      await addDoc(collection(db,"reports"), {
+        uid:user.uid, email:user.email, employeeName, vehicle, date,
+        hourMeter:$("hourMeter").value.trim(), checklist, unchecked,
+        notes:$("notes").value.trim(), createdAt:serverTimestamp()
+      });
+      alert("Laporan P2H berhasil dikirim.");
+      $("notes").value = "";
+      checks.forEach((_,i) => $("check"+i).checked = false);
+      await loadMyReports(user);
+    } catch(e) { alert("Laporan gagal dikirim: " + e.message); }
+  });
+
+  function reportHtml(d) {
+    const data = d.data();
+    const findings = (data.unchecked || []).length ? data.unchecked.join(", ") : "Semua checklist ditandai baik";
+    return `<article class="report">
+      <p><strong>${escapeHtml(data.employeeName || "-")}</strong> — ${escapeHtml(data.vehicle || "-")}</p>
+      <p>Tanggal: ${escapeHtml(data.date || "-")} | HM/Odometer: ${escapeHtml(data.hourMeter || "-")}</p>
+      <p>Checklist belum dicentang: ${escapeHtml(findings)}</p>
+      <p>Catatan: ${escapeHtml(data.notes || "-")}</p>
+      <p class="muted">Akun: ${escapeHtml(data.email || "-")}</p>
+    </article>`;
+  }
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  }
+  async function loadMyReports(user) {
+    const q = query(collection(db,"reports"),where("uid","==",user.uid));
+    const snap = await getDocs(q);
+    $("myReports").innerHTML = snap.empty ? '<p class="muted">Belum ada laporan.</p>' :
+      snap.docs.map(reportHtml).join("");
+  }
+  async function loadAllReports() {
+    $("reports").textContent = "Memuat laporan...";
+    try {
+      const snap = await getDocs(query(collection(db,"reports"),orderBy("date","desc")));
+      $("reports").innerHTML = snap.empty ? '<p class="muted">Belum ada laporan masuk.</p>' :
+        snap.docs.map(reportHtml).join("");
+    } catch(e) { $("reports").textContent = "Tidak dapat memuat laporan: " + e.message; }
+  }
+  $("refreshBtn").addEventListener("click", loadAllReports);
+
+  onAuthStateChanged(auth, async user => {
+    $("authCard").classList.toggle("hidden", !!user);
+    $("appArea").classList.toggle("hidden", !user);
+    if (!user) return;
+    const isAdmin = (user.email || "").toLowerCase() === ADMIN_EMAIL;
+    $("welcome").textContent = isAdmin ? "Dashboard Admin" : "Formulir Karyawan";
+    $("roleText").textContent = user.email + (isAdmin ? " · Admin kantor" : " · Karyawan");
+    $("employeeArea").classList.toggle("hidden", isAdmin);
+    $("adminArea").classList.toggle("hidden", !isAdmin);
+    $("myReportsArea").classList.toggle("hidden", isAdmin);
+    if (isAdmin) await loadAllReports();
+    else await loadMyReports(user);
+  });
+</script>
+</body>
+</html>
